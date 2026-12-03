@@ -4,7 +4,7 @@
 const API = "https://api.azzo133456.page";
 
 // 目前版本（每次發布新版時連同 index.html 的 ?v= 與 version.json 一起更新）
-const APP_VERSION = "89";
+const APP_VERSION = "90";
 
 // HTML 跳脫：避免地址/編號/名稱含特殊字元時破版或被注入
 function escapeHtml(s) {
@@ -179,7 +179,7 @@ function switchMode(newMode) {
   if (mode === "ympaiwai") { map.setView([24.916, 121.135], 13); }
   if (mode === "ymctrl")  { map.setView([24.916, 121.135], 13); }
   if (mode === "tyctrl")  { map.fitBounds([[24.91, 121.09], [25.115, 121.27]]); }   // 點位分散在大園、觀音、新屋一帶，依螢幕大小框住全部
-  if (mode === "xinbei")  { map.setView([25.04, 121.50], 11); }   // 林口～汐止/深坑/石碇分散多區，縮小比例先看全貌
+  if (mode === "xinbei")  { map.fitBounds([[24.67, 121.28], [25.30, 122.01]]); }
   if (mode === "taipei")  { map.setView([25.03, 121.53], 12); }
 
   loadAndRenderTasks(mode);
@@ -643,9 +643,15 @@ async function searchLamp() {
     const areaQ = mode === TAIPEI_MODE ? "?area=taipei" : `?mode=${encodeURIComponent(mode)}`;
     const res = await fetch(`${API}/lamp/${encodeURIComponent(text)}${areaQ}`);
     if (res.ok) {
-      const data = await res.json();
+      let data = await res.json();
       if (!data.error) {
         input.value = "";
+        if (!Array.isArray(data.candidates) && !(Number(data.lat) && Number(data.lng))) {
+          const g = await fetch(`${API}/geocode?q=${encodeURIComponent(data.address || "")}`);
+          if (!g.ok) { alert(`${data.id} 清冊沒有座標，地址也定位失敗：${data.address || ""}`); return; }
+          const geo = await g.json();
+          data = { ...data, lat: geo.lat, lng: geo.lng, address: `${data.address || ""}（清冊無座標，依地址定位）` };
+        }
         if (Array.isArray(data.candidates)) {
           showCandidatePicker(data.candidates, text);
         } else {
