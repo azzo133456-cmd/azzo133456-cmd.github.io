@@ -4,7 +4,7 @@
 const API = "https://api.azzo133456.page";
 
 // 目前版本（每次發布新版時連同 index.html 的 ?v= 與 version.json 一起更新）
-const APP_VERSION = "90";
+const APP_VERSION = "91";
 
 // HTML 跳脫：避免地址/編號/名稱含特殊字元時破版或被注入
 function escapeHtml(s) {
@@ -1919,7 +1919,7 @@ async function saveEdit() {
   };
 
   try {
-    const res    = await fetch(`${API}/lamp/${encodeURIComponent(_editId)}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    const res    = await fetch(`${API}/lamp/${encodeURIComponent(_editId)}?mode=${encodeURIComponent(mode)}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
     const result = await res.json();
     if (result.ok) {
       status.textContent = "✅ 儲存成功";
