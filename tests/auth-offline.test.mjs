@@ -5,7 +5,7 @@ import { readFileSync } from "node:fs";
 const fetchSrc = readFileSync(new URL("../auth-fetch.js", import.meta.url), "utf8");
 const uiSrc = readFileSync(new URL("../auth-ui.js", import.meta.url), "utf8");
 
-function boot({ store, fetchImpl }) {
+function boot({ store, fetchImpl, navigatorStub = {} }) {
   const els = {};
   const el = id => (els[id] ??= {
     id, textContent: "", hidden: false, inert: false, open: false,
@@ -31,11 +31,11 @@ function boot({ store, fetchImpl }) {
     dispatchEvent: () => true,
   };
   const keys = () => Object.keys(store);
-  const run = new Function("window", "document", "localStorage", "location", "Event", "Headers", "Object",
+  const run = new Function("window", "document", "localStorage", "location", "Event", "Headers", "Object", "navigator",
     fetchSrc + "\n" + uiSrc +
     "\nreturn { LampAuth, validateSession, listeners: null };");
   const api = run.call(null, window, document, localStorage, { href: "https://azzo133456.page/" }, class {}, Headers,
-    { ...Object, keys: o => (o === localStorage ? keys() : Object.keys(o)) });
+    { ...Object, keys: o => (o === localStorage ? keys() : Object.keys(o)) }, navigatorStub);
   return { ...api, listeners, els, bodyClasses };
 }
 
@@ -71,4 +71,14 @@ test("第一次用、離線又沒快取：顯示登入框但保留 token", async
   assert.equal(store.lamp_session, "tok");
   assert.equal(app.els.loginModal.open, true);
   assert.match(app.els.loginStatus.textContent, /連不上/);
+});
+
+test("登入後要求瀏覽器永久保存資料（避免手機清快取把登入清掉）", async () => {
+  let asked = 0;
+  const store = { lamp_session: "tok", lamp_user: JSON.stringify(admin) };
+  const app = boot({ store, fetchImpl: async () => { throw new TypeError("offline"); },
+    navigatorStub: { storage: { persist: async () => { asked++; return true; } } } });
+  app.listeners.load();
+  await new Promise(r => setTimeout(r, 10));
+  assert.ok(asked >= 1);
 });

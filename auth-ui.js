@@ -41,6 +41,7 @@ function showLogin(message = "", keepToken = false) {
 
 function unlockApp(user) {
   localStorage.setItem(AUTH_USER_KEY, JSON.stringify(user));
+  navigator.storage?.persist?.().catch(() => {});
   if (LampAuth.user?.id === user.id && !document.body.classList.contains("auth-locked")) {
     LampAuth.user = user;
     document.querySelectorAll("[data-admin-only]").forEach(el => { el.hidden = user.role !== "admin"; });
