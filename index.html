@@ -6,14 +6,16 @@
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
   <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.css" />
   <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.Default.css" />
-  <link rel="stylesheet" href="style.css?v=89" />
+  <link rel="stylesheet" href="style.css?v=92" />
+  <style>.auth-locked #appContent { visibility: hidden; } [hidden] { display: none !important; }</style>
   <link rel="manifest" href="manifest.json" />
   <meta name="theme-color" content="#2F4F7F" />
   <link rel="apple-touch-icon" href="icon-192.png" />
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
 </head>
 
-<body>
+<body class="auth-locked">
+  <div id="appContent" inert>
 
   <!-- 新版本提示 -->
   <div id="updateBanner" style="display:none;position:fixed;top:0;left:0;right:0;z-index:99999;background:#2F4F7F;color:#fff;text-align:center;padding:10px 12px;font-size:14px;font-weight:700;cursor:pointer;" onclick="location.reload()">
@@ -23,6 +25,7 @@
   <!-- 全螢幕首頁 -->
   <div id="fullHome">
     <div class="home-title">路燈查詢</div>
+    <button id="accountBtn" type="button" onclick="openAccount()">帳號</button>
     <div class="home-buttons">
       <div class="home-btn home-btn-wide" onclick="enterMode('home')">全區</div>
       <div class="home-group">桃園</div>
@@ -226,14 +229,85 @@
   </dialog>
 
   <!-- 管理員按鈕 -->
-  <div id="adminBtn" onclick="openImport()" style="position:fixed;bottom:16px;right:14px;width:36px;height:36px;background:rgba(47,79,127,.12);border-radius:50%;display:flex;align-items:center;justify-content:center;cursor:pointer;font-size:18px;z-index:1000">⚙️</div>
+  <div data-admin-only hidden id="adminBtn" onclick="openImport()" style="position:fixed;bottom:16px;right:14px;width:36px;height:36px;background:rgba(47,79,127,.12);border-radius:50%;display:flex;align-items:center;justify-content:center;cursor:pointer;font-size:18px;z-index:1000">⚙️</div>
 
   <a href="privacy.html" style="position:fixed;bottom:20px;left:14px;font-size:11px;color:#aaa;z-index:1000;text-decoration:none">隱私權政策</a>
 
+  </div>
+
+  <dialog id="loginModal" class="modal auth-modal" aria-labelledby="loginTitle">
+    <form id="loginForm" class="auth-box">
+      <h1 id="loginTitle">路燈查詢登入</h1>
+      <p>請使用管理員提供的帳號。登入有效期為 30 天。</p>
+      <label for="loginUsername">帳號／姓名</label>
+      <input id="loginUsername" name="username" autocomplete="username" required placeholder="例：王小明">
+      <label for="loginPassword">密碼</label>
+      <input id="loginPassword" name="password" type="password" autocomplete="current-password" required>
+      <button id="loginSubmit" type="submit">登入</button>
+      <p id="loginStatus" class="auth-status" role="status" aria-live="polite"></p>
+      <a href="privacy.html">隱私權政策</a>
+    </form>
+  </dialog>
+  <dialog id="accountModal" class="modal auth-modal" aria-labelledby="accountTitle">
+    <div class="auth-box">
+      <h2 id="accountTitle">我的帳號</h2>
+      <p id="accountName"></p>
+      <form id="passwordForm">
+        <label for="currentPassword">目前密碼</label>
+        <input id="currentPassword" type="password" autocomplete="current-password" required>
+        <label for="newPassword">新密碼（至少 6 字）</label>
+        <input id="newPassword" type="password" autocomplete="new-password" minlength="6" required>
+        <p>變更密碼後，所有裝置都需要重新登入。</p>
+        <button type="submit">變更密碼</button>
+      </form>
+      <p id="accountStatus" class="auth-status" role="status"></p>
+      <div class="auth-actions">
+        <button type="button" data-admin-only hidden onclick="openUsers()">管理帳號</button>
+        <button type="button" data-admin-only hidden onclick="openImport()">匯入資料</button>
+        <button type="button" onclick="logout()">登出</button>
+        <button type="button" onclick="closeModal('accountModal')">關閉</button>
+      </div>
+    </div>
+  </dialog>
+  <dialog id="usersModal" class="modal auth-modal" aria-labelledby="usersTitle">
+    <div class="auth-box auth-wide">
+      <h2 id="usersTitle">帳號管理</h2>
+      <form id="createUserForm">
+        <label for="createUsername">新帳號／中文姓名（1–20 字）</label>
+        <input id="createUsername" autocomplete="off" required placeholder="王小明">
+        <label for="createPassword">初始密碼（至少 6 字）</label>
+        <input id="createPassword" type="password" autocomplete="new-password" minlength="6" required>
+        <label for="createRole">角色</label>
+        <select id="createRole"><option value="user">使用者</option><option value="admin">管理員</option></select>
+        <button type="submit">建立帳號</button>
+      </form>
+      <p id="usersStatus" class="auth-status" role="status"></p>
+      <div id="usersList"></div>
+      <button type="button" onclick="closeModal('usersModal')">關閉</button>
+    </div>
+  </dialog>
+  <dialog id="resetModal" class="modal auth-modal" aria-labelledby="resetTitle">
+    <form id="resetForm" class="auth-box">
+      <h2 id="resetTitle">重設密碼</h2>
+      <p id="resetName"></p>
+      <label for="resetPassword">新密碼（至少 6 字）</label>
+      <input id="resetPassword" type="password" autocomplete="new-password" minlength="6" required>
+      <p>重設後會撤銷該帳號所有裝置的登入。</p>
+      <p id="resetStatus" class="auth-status" role="status"></p>
+      <div class="auth-actions">
+        <button type="submit">重設密碼</button>
+        <button type="button" onclick="closeModal('resetModal')">取消</button>
+      </div>
+    </form>
+  </dialog>
+
+
+  <script src="auth-fetch.js?v=92"></script>
+  <script src="auth-ui.js?v=92"></script>
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
   <script src="https://unpkg.com/leaflet-rotate@0.2.8/dist/leaflet-rotate-src.js"></script>
   <script src="https://unpkg.com/leaflet.markercluster@1.5.3/dist/leaflet.markercluster.js"></script>
-  <script src="map.js?v=91"></script>
+  <script src="map.js?v=92"></script>
 
 </body>
 </html>

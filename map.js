@@ -4,7 +4,7 @@
 const API = "https://api.azzo133456.page";
 
 // 目前版本（每次發布新版時連同 index.html 的 ?v= 與 version.json 一起更新）
-const APP_VERSION = "91";
+const APP_VERSION = "92";
 
 // HTML 跳脫：避免地址/編號/名稱含特殊字元時破版或被注入
 function escapeHtml(s) {
@@ -67,7 +67,7 @@ window.addEventListener("load", () => {
 // 檢查是否有新版本（version.json），有的話顯示更新提示
 async function checkForUpdate() {
   try {
-    const res = await fetch(`version.json?t=${Date.now()}`, { cache: "no-store" });
+    const res = await apiFetch(`version.json?t=${Date.now()}`, { cache: "no-store" });
     const data = await res.json();
     if (data.version && data.version !== APP_VERSION) {
       document.getElementById("updateBanner").style.display = "block";
@@ -128,6 +128,7 @@ window.addEventListener("hashchange", handleRoute);
 // Hash Router
 // ─────────────────────────────────────────
 function handleRoute() {
+  if (!LampAuth.user) return;
   const hash = location.hash.replace(/^#\/?/, "");
   const newMode = ROUTES[hash] ?? "fullhome";
   switchMode(newMode);
@@ -148,6 +149,7 @@ function enterMode(newMode) {
 // 模式切換
 // ─────────────────────────────────────────
 function switchMode(newMode) {
+  if (!LampAuth.user) return;
   mode = newMode;
   clearNearby();
   if (currentMarker && currentMarker._keep) { map.removeLayer(currentMarker); currentMarker = null; }
@@ -208,7 +210,7 @@ async function loadAndRenderTasks(area) {
   }
 
   try {
-    const res  = await fetch(`${API}/tasks/${area}`);
+    const res  = await apiFetch(`${API}/tasks/${area}`);
     const list = await res.json();
     const sig  = JSON.stringify(list);
     lsSetTasks(area, list);            // 更新快照（以伺服器為準）
@@ -225,7 +227,7 @@ async function loadAndRenderTasks(area) {
 // ─────────────────────────────────────────
 // 虛擬捲動（智控器專用）
 // ─────────────────────────────────────────
-const VS_ITEM_H = 72;   // 每張卡片估算高度（px）
+const VS_ITEM_H = 90;   // 每張卡片估算高度（px）
 const VS_BUFFER = 4;    // 視窗外多渲染幾張
 
 function vsRender(area) {
@@ -286,6 +288,7 @@ function buildCardHtml(t, area, colors) {
         <div class="task-card-id">${escapeHtml(name)}</div>
         ${addr ? `<div class="task-card-addr">${escapeHtml(addr)}</div>` : ""}
         ${meta ? `<div class="task-card-meta">${meta}</div>` : ""}
+        <div class="task-card-attribution">${escapeHtml(taskAttribution(t))}</div>
       </div>
       <div class="card-right">
         <div class="color-grid">${colorGrid}</div>
@@ -566,7 +569,7 @@ async function showNearbyLamps(lat, lng, centerId) {
   const r = NEARBY_RADIUS;
   try {
     const url = `${API}/lamps-full/bbox?s=${lat - r}&w=${lng - r}&n=${lat + r}&e=${lng + r}`;
-    const res = await fetch(url);
+    const res = await apiFetch(url);
     if (!res.ok) return;
     const { results } = await res.json();
     if (mode !== area) return;   // 等待期間已切換頁面
@@ -641,13 +644,13 @@ async function searchLamp() {
   // 先嘗試路燈編號
   try {
     const areaQ = mode === TAIPEI_MODE ? "?area=taipei" : `?mode=${encodeURIComponent(mode)}`;
-    const res = await fetch(`${API}/lamp/${encodeURIComponent(text)}${areaQ}`);
+    const res = await apiFetch(`${API}/lamp/${encodeURIComponent(text)}${areaQ}`);
     if (res.ok) {
       let data = await res.json();
       if (!data.error) {
         input.value = "";
         if (!Array.isArray(data.candidates) && !(Number(data.lat) && Number(data.lng))) {
-          const g = await fetch(`${API}/geocode?q=${encodeURIComponent(data.address || "")}`);
+          const g = await apiFetch(`${API}/geocode?q=${encodeURIComponent(data.address || "")}`);
           if (!g.ok) { alert(`${data.id} 清冊沒有座標，地址也定位失敗：${data.address || ""}`); return; }
           const geo = await g.json();
           data = { ...data, lat: geo.lat, lng: geo.lng, address: `${data.address || ""}（清冊無座標，依地址定位）` };
@@ -664,7 +667,7 @@ async function searchLamp() {
 
   // 找不到路燈 → 嘗試地址定位
   try {
-    const r2 = await fetch(`${API}/geocode?q=${encodeURIComponent(text)}`);
+    const r2 = await apiFetch(`${API}/geocode?q=${encodeURIComponent(text)}`);
     if (!r2.ok) {
       // 帶出後端回傳的原因（金鑰／額度／查無結果），比只說「失敗」好排查
       let why = "";
@@ -707,7 +710,7 @@ async function addFromInput() {
 
   try {
     // 先嘗試當路燈編號加入
-    const r1     = await fetch(`${API}/tasks/${mode}`, {
+    const r1     = await apiFetch(`${API}/tasks/${mode}`, {
       method:  "POST",
       headers: { "Content-Type": "application/json" },
       body:    JSON.stringify({ ids: [text] })
@@ -732,7 +735,7 @@ async function addFromInput() {
     btn.textContent = "…";
     let geo;
     try {
-      const r2 = await fetch(`${API}/geocode?q=${encodeURIComponent(text)}`);
+      const r2 = await apiFetch(`${API}/geocode?q=${encodeURIComponent(text)}`);
       if (!r2.ok) { alert("地址定位失敗，請確認地址是否正確"); return; }
       geo = await r2.json();
     } catch {
@@ -778,7 +781,7 @@ document.getElementById("lampInput").addEventListener("keydown", e => {
 async function showLamp(id) {
   try {
     const areaQ = mode === TAIPEI_MODE ? "?area=taipei" : `?mode=${encodeURIComponent(mode)}`;
-    const res = await fetch(`${API}/lamp/${encodeURIComponent(id)}${areaQ}`);
+    const res = await apiFetch(`${API}/lamp/${encodeURIComponent(id)}${areaQ}`);
     if (!res.ok) { alert("查無此路燈編號"); return; }
     const data = await res.json();
     if (data.error) { alert("查無此路燈編號"); return; }
@@ -799,7 +802,7 @@ async function showLamp(id) {
 async function addFav(id) {
   if (!TASK_MODES.includes(mode)) return alert("請先選擇蘆竹或楊梅模式");
   if (taskCache[mode]?.some(t => t.id === id)) return alert("已在清單中");
-  const res = await fetch(`${API}/tasks/${mode}`, {
+  const res = await apiFetch(`${API}/tasks/${mode}`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ id })
@@ -834,7 +837,7 @@ async function removeFav(id) {
 
   lsSetTasks(mode, taskCache[mode]);
   const area = mode;
-  fetch(`${API}/tasks/${area}/${encodeURIComponent(id)}`, { method: "DELETE" })
+  apiFetch(`${API}/tasks/${area}/${encodeURIComponent(id)}`, { method: "DELETE" })
     .then(r => r.json())
     .then(d => { if (d.batch) showUndoToast(`已移除 ${name}`, area, d.batch); })
     .catch(() => {});
@@ -855,7 +858,7 @@ function showUndoToast(text, area, batch) {
     el.style.display = "none";
     clearTimeout(undoTimer);
     try {
-      const r = await fetch(`${API}/tasks/${area}/restore`, {
+      const r = await apiFetch(`${API}/tasks/${area}/restore`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ batch })
@@ -885,7 +888,7 @@ function setTaskColor(id, hex) {
   }
 
   lsSetTasks(mode, taskCache[mode]);
-  fetch(`${API}/tasks/${mode}/${encodeURIComponent(id)}/color`, {
+  apiFetch(`${API}/tasks/${mode}/${encodeURIComponent(id)}/color`, {
     method: "PATCH",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ color: hex })
@@ -908,7 +911,7 @@ async function togglePriority(id) {
   }
 
   lsSetTasks(mode, taskCache[mode]);
-  fetch(`${API}/tasks/${mode}/${encodeURIComponent(id)}/priority`, { method: "PATCH" });
+  apiFetch(`${API}/tasks/${mode}/${encodeURIComponent(id)}/priority`, { method: "PATCH" });
 }
 
 function cancelPreview() {
@@ -916,7 +919,7 @@ function cancelPreview() {
 }
 
 async function confirmAddCustom(label, lat, lng) {
-  const res    = await fetch(`${API}/tasks/${mode}/custom`, {
+  const res    = await apiFetch(`${API}/tasks/${mode}/custom`, {
     method:  "POST",
     headers: { "Content-Type": "application/json" },
     body:    JSON.stringify({ label, lat: String(lat), lng: String(lng) })
@@ -942,7 +945,7 @@ async function clearAllTasks() {
   if (typed.trim() !== String(count)) { alert("輸入的數字不符，已取消清空"); return; }
 
   const area = mode;
-  const res  = await fetch(`${API}/tasks/${area}`, { method: "DELETE" });
+  const res  = await apiFetch(`${API}/tasks/${area}`, { method: "DELETE" });
   const data = await res.json().catch(() => ({}));
   await loadAndRenderTasks(area);
   if (data.batch) showUndoToast(`已清空 ${data.count} 筆`, area, data.batch);
@@ -1034,6 +1037,7 @@ function initVisitResize() {
 
 // 彈出視窗：原生 <dialog>（返回鍵／返回手勢／Esc 會關閉，背後地圖不會被誤觸）
 function openModal(id) {
+  if (!LampAuth.user) return showLogin();
   const d = document.getElementById(id);
   if (d.open) return;
   d.showModal();
@@ -1117,7 +1121,7 @@ async function renderVisitList() {
   const listEl = document.getElementById("visitList");
   listEl.innerHTML = `<p style="text-align:center;color:#aaa;font-size:13px;padding:8px 0">載入中...</p>`;
   try {
-    const res  = await fetch(`${API}/visits/${mode}`);
+    const res  = await apiFetch(`${API}/visits/${mode}`);
     const list = await res.json();
     visitListCache = list;
     if (!list.length) {
@@ -1193,7 +1197,7 @@ async function locateVisit(id) {
         lat = Number(coordMatch[1]);
         lng = Number(coordMatch[2]);
       } else {
-        const res = await fetch(`${API}/geocode?q=${encodeURIComponent(label)}`);
+        const res = await apiFetch(`${API}/geocode?q=${encodeURIComponent(label)}`);
         if (!res.ok) { alert("地址定位失敗，請確認地點是否正確"); return; }
         const geo = await res.json();
         if (!geo?.lat) { alert("找不到此地點"); return; }
@@ -1204,7 +1208,7 @@ async function locateVisit(id) {
       // 寫回伺服器並更新快取，下次按📍直接讀，不再消耗 Geocoding 額度
       v.lat = String(lat);
       v.lng = String(lng);
-      fetch(`${API}/visits/${mode}/${id}/coords`, {
+      apiFetch(`${API}/visits/${mode}/${id}/coords`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ lat, lng })
@@ -1275,7 +1279,7 @@ async function addVisit() {
   }
 
   try {
-    const res = await fetch(`${API}/visits/${mode}`, {
+    const res = await apiFetch(`${API}/visits/${mode}`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ label, visit_date, visit_time, note })
@@ -1443,7 +1447,7 @@ async function handleVisitOcr(file) {
 
   try {
     const base64 = await fileToBase64(file);
-    const res = await fetch(`${API}/ocr`, {
+    const res = await apiFetch(`${API}/ocr`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ image: base64 })
@@ -1471,7 +1475,7 @@ async function handleVisitOcr(file) {
 
 async function deleteVisit(id) {
   if (!confirm("確定刪除此排程？")) return;
-  await fetch(`${API}/visits/${mode}/${id}`, { method: "DELETE" });
+  await apiFetch(`${API}/visits/${mode}/${id}`, { method: "DELETE" });
   await renderVisitList();
   checkVisitBanner(mode);
 }
@@ -1503,7 +1507,7 @@ async function checkVisitBanner(area) {
   if (!VISIT_MODES.includes(area)) return;
 
   try {
-    const res  = await fetch(`${API}/visits/${area}`);
+    const res  = await apiFetch(`${API}/visits/${area}`);
     const list = await res.json();
 
     const nowTime  = taiwanNowTime(); // HH:MM（台灣時區）
@@ -1592,7 +1596,7 @@ async function togglePushSubscription() {
     const existing = await reg.pushManager.getSubscription();
 
     if (existing) {
-      await fetch(`${API}/push/unsubscribe`, {
+      await apiFetch(`${API}/push/unsubscribe`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ endpoint: existing.endpoint })
@@ -1607,12 +1611,12 @@ async function togglePushSubscription() {
         statusEl.style.color = "#c00";
         return;
       }
-      const { key } = await (await fetch(`${API}/push/vapid-public-key`)).json();
+      const { key } = await (await apiFetch(`${API}/push/vapid-public-key`)).json();
       const sub = await reg.pushManager.subscribe({
         userVisibleOnly: true,
         applicationServerKey: urlBase64ToUint8Array(key)
       });
-      await fetch(`${API}/push/subscribe`, {
+      await apiFetch(`${API}/push/subscribe`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ area: mode, subscription: sub })
@@ -1666,7 +1670,7 @@ async function doBatchAdd() {
   catch (e) { status.textContent = `❌ ${e.message}`; return; }
   status.textContent = `送出 ${ids.length} 筆…`;
 
-  const res    = await fetch(`${API}/tasks/${mode}`, {
+  const res    = await apiFetch(`${API}/tasks/${mode}`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ ids })
@@ -1866,7 +1870,7 @@ async function doAddCustom() {
     if (!lat || !lng) status.textContent = "定位中…";
   }
 
-  const res    = await fetch(`${API}/tasks/${mode}/custom`, {
+  const res    = await apiFetch(`${API}/tasks/${mode}/custom`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ label, lat, lng })
@@ -1919,7 +1923,7 @@ async function saveEdit() {
   };
 
   try {
-    const res    = await fetch(`${API}/lamp/${encodeURIComponent(_editId)}?mode=${encodeURIComponent(mode)}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    const res    = await apiFetch(`${API}/lamp/${encodeURIComponent(_editId)}?mode=${encodeURIComponent(mode)}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
     const result = await res.json();
     if (result.ok) {
       status.textContent = "✅ 儲存成功";
@@ -1936,6 +1940,7 @@ async function saveEdit() {
 // 管理員 / 匯入
 // ─────────────────────────────────────────
 function openImport() {
+  if (LampAuth.user?.role !== "admin") return;
   openModal("importModal");
   loadXLSX().catch(() => {});   // 先在背景下載 Excel 元件，按「匯入」時通常已就緒
 }
@@ -1989,7 +1994,7 @@ async function doImport() {
     let allConflicts = [];
     for (let i = 0; i < rows.length; i += BATCH) {
       const chunk = rows.slice(i, i + BATCH);
-      const r = await fetch(`${API}/import`, {
+      const r = await apiFetch(`${API}/import`, {
         method:  "POST",
         headers: { "Content-Type": "application/json" },
         body:    JSON.stringify({ data: chunk, areas })
@@ -2184,3 +2189,32 @@ function handleOrientation(e) {
     updateLocationMarker();
   }
 }
+
+function taskAttribution(task) {
+  const time = task.added_ms ? new Intl.DateTimeFormat("zh-TW", {
+    timeZone: "Asia/Taipei", month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23",
+  }).formatToParts(new Date(task.added_ms)).reduce((o, p) => ({ ...o, [p.type]: p.value }), {}) : null;
+  return [task.added_by, time ? `${time.month}/${time.day} ${time.hour}:${time.minute}` : ""].filter(Boolean).join(" · ");
+}
+
+window.addEventListener("lamp-authenticated", () => {
+  map.invalidateSize();
+  handleRoute();
+});
+window.addEventListener("lamp-locked", () => {
+  for (const area of Object.keys(taskCache)) taskCache[area] = [];
+  visitListCache = [];
+  ctrlClusterCache = {};
+  if (clusterGroup) { map.removeLayer(clusterGroup); clusterGroup = null; }
+  favMarkers.forEach(marker => map.removeLayer(marker));
+  favMarkers = [];
+  customMarkers.forEach(marker => map.removeLayer(marker));
+  customMarkers = [];
+  if (currentMarker) { map.removeLayer(currentMarker); currentMarker = null; }
+  clearNearby();
+  map.closePopup();
+  closeTaskPanel();
+  document.getElementById("taskCards").replaceChildren();
+  document.getElementById("visitList").replaceChildren();
+  document.getElementById("usersList").replaceChildren();
+});
