@@ -15,10 +15,19 @@ function clearTaskStorage() {
   }
 }
 
-function showLogin(message = "") {
-  localStorage.removeItem(AUTH_TOKEN_KEY);
+const AUTH_USER_KEY = "lamp_user";
+
+function cachedUser() {
+  try { return JSON.parse(localStorage.getItem(AUTH_USER_KEY) || "null"); } catch { return null; }
+}
+
+function showLogin(message = "", keepToken = false) {
+  if (!keepToken) {
+    localStorage.removeItem(AUTH_TOKEN_KEY);
+    localStorage.removeItem(AUTH_USER_KEY);
+    clearTaskStorage();
+  }
   LampAuth.user = null;
-  clearTaskStorage();
   document.body.classList.add("auth-locked");
   document.getElementById("appContent").inert = true;
   document.getElementById("loginStatus").textContent = message;
@@ -31,6 +40,12 @@ function showLogin(message = "") {
 }
 
 function unlockApp(user) {
+  localStorage.setItem(AUTH_USER_KEY, JSON.stringify(user));
+  if (LampAuth.user?.id === user.id && !document.body.classList.contains("auth-locked")) {
+    LampAuth.user = user;
+    document.querySelectorAll("[data-admin-only]").forEach(el => { el.hidden = user.role !== "admin"; });
+    return;
+  }
   LampAuth.user = user;
   document.getElementById("accountName").textContent = user.username;
   document.querySelectorAll("[data-admin-only]").forEach(el => { el.hidden = user.role !== "admin"; });
@@ -229,11 +244,14 @@ async function resetPassword(event) {
 
 async function validateSession() {
   if (!localStorage.getItem(AUTH_TOKEN_KEY)) return showLogin();
+  const cached = cachedUser();
+  if (cached) unlockApp(cached);
   try {
     const { user } = await authRequest("/auth/me");
     unlockApp(user);
   } catch (error) {
-    showLogin(error.message);
+    if (!localStorage.getItem(AUTH_TOKEN_KEY)) return;
+    if (!cached) showLogin("連不上伺服器，請確認網路後再試", true);
   }
 }
 
@@ -246,7 +264,6 @@ window.addEventListener("load", () => {
   document.getElementById("passwordForm").addEventListener("submit", changePassword);
   document.getElementById("createUserForm").addEventListener("submit", createUser);
   document.getElementById("resetForm").addEventListener("submit", resetPassword);
-  clearTaskStorage();
   validateSession();
 });
 window.addEventListener("storage", event => {
