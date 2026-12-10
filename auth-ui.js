@@ -41,6 +41,12 @@ function unlockApp(user) {
   window.dispatchEvent(new Event("lamp-authenticated"));
 }
 
+function setStatus(id, text, ok = false) {
+  const el = document.getElementById(id);
+  el.textContent = text;
+  el.classList.toggle("ok", ok);
+}
+
 async function authRequest(path, method = "GET", body) {
   const response = await apiFetch(AUTH_API + path, {
     method,
@@ -128,8 +134,7 @@ async function openUsers() {
 }
 
 async function loadUsers() {
-  const status = document.getElementById("usersStatus");
-  status.textContent = "載入中…";
+  setStatus("usersStatus", "載入中…");
   try {
     const { users } = await authRequest("/admin/users");
     const list = document.getElementById("usersList");
@@ -152,9 +157,9 @@ async function loadUsers() {
       row.append(actions);
       list.append(row);
     }
-    status.textContent = "";
+    setStatus("usersStatus", "");
   } catch (error) {
-    status.textContent = error.message;
+    setStatus("usersStatus", error.message);
   }
 }
 
@@ -170,9 +175,9 @@ async function createUser(event) {
     });
     event.target.reset();
     await loadUsers();
-    document.getElementById("usersStatus").textContent = "帳號已建立";
+    setStatus("usersStatus", "帳號已建立", true);
   } catch (error) {
-    document.getElementById("usersStatus").textContent = error.message;
+    setStatus("usersStatus", error.message);
   } finally {
     button.disabled = false;
   }
@@ -184,7 +189,7 @@ async function manageUser(user, action, button) {
     resetUser = user;
     document.getElementById("resetName").textContent = user.username;
     document.getElementById("resetForm").reset();
-    document.getElementById("resetStatus").textContent = "";
+    setStatus("resetStatus", "");
     return openModal("resetModal");
   }
   const label = action === "delete" ? "刪除帳號" : action === "revoke" ? "撤銷所有裝置登入" : user.disabled ? "啟用帳號" : "停用帳號";
@@ -198,7 +203,7 @@ async function manageUser(user, action, button) {
     if (user.id === LampAuth.user?.id) return showLogin("登入已撤銷，請重新登入");
     await loadUsers();
   } catch (error) {
-    document.getElementById("usersStatus").textContent = error.message;
+    setStatus("usersStatus", error.message);
   } finally {
     button.disabled = false;
   }
@@ -214,9 +219,9 @@ async function resetPassword(event) {
     closeModal("resetModal");
     if (resetUser.id === LampAuth.user?.id) return showLogin("密碼已重設，請重新登入");
     await loadUsers();
-    document.getElementById("usersStatus").textContent = "密碼已重設，該帳號所有裝置已登出";
+    setStatus("usersStatus", "密碼已重設，該帳號所有裝置已登出", true);
   } catch (error) {
-    document.getElementById("resetStatus").textContent = error.message;
+    setStatus("resetStatus", error.message);
   } finally {
     button.disabled = false;
   }
