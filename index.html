@@ -6,7 +6,7 @@
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
   <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.css" />
   <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.Default.css" />
-  <link rel="stylesheet" href="style.css?v=95" />
+  <link rel="stylesheet" href="style.css?v=96" />
   <style>.auth-locked #appContent { visibility: hidden; } [hidden] { display: none !important; }</style>
   <link rel="manifest" href="manifest.json" />
   <meta name="theme-color" content="#2F4F7F" />
@@ -80,6 +80,7 @@
         <button class="panel-action-btn" onclick="closeTaskPanel()" style="font-size:16px;padding:6px 10px;">↓</button>
       </div>
     </div>
+    <input id="taskSearch" type="search" placeholder="搜尋清單：編號、地址、加入者" autocomplete="off" oninput="renderTaskCards(mode)">
     <div id="taskCards"></div>
   </div>
 
@@ -302,12 +303,12 @@
   </dialog>
 
 
-  <script src="auth-fetch.js?v=95"></script>
-  <script src="auth-ui.js?v=95"></script>
+  <script src="auth-fetch.js?v=96"></script>
+  <script src="auth-ui.js?v=96"></script>
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
   <script src="https://unpkg.com/leaflet-rotate@0.2.8/dist/leaflet-rotate-src.js"></script>
   <script src="https://unpkg.com/leaflet.markercluster@1.5.3/dist/leaflet.markercluster.js"></script>
-  <script src="map.js?v=95"></script>
+  <script src="map.js?v=96"></script>
 
 </body>
 </html>

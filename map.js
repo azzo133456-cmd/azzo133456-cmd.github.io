@@ -4,7 +4,7 @@
 const API = "https://api.azzo133456.page";
 
 // 目前版本（每次發布新版時連同 index.html 的 ?v= 與 version.json 一起更新）
-const APP_VERSION = "95";
+const APP_VERSION = "96";
 
 // HTML 跳脫：避免地址/編號/名稱含特殊字元時破版或被注入
 function escapeHtml(s) {
@@ -150,6 +150,7 @@ function enterMode(newMode) {
 // ─────────────────────────────────────────
 function switchMode(newMode) {
   if (!LampAuth.user) return;
+  if (newMode !== mode) document.getElementById("taskSearch").value = "";
   mode = newMode;
   clearNearby();
   if (currentMarker && currentMarker._keep) { map.removeLayer(currentMarker); currentMarker = null; }
@@ -232,9 +233,11 @@ const VS_BUFFER = 4;    // 視窗外多渲染幾張
 
 function vsRender(area) {
   const el   = document.getElementById("taskCards");
-  const list = taskCache[area] || [];
+  const list = filteredTasks(area);
   if (!list.length) {
-    el.innerHTML = `<p class="task-empty">清單是空的<br>點「自訂＋」或長按地圖加入地點</p>`;
+    el.innerHTML = (taskCache[area] || []).length
+      ? `<p class="task-empty">找不到符合的項目</p>`
+      : `<p class="task-empty">清單是空的<br>點「自訂＋」或長按地圖加入地點</p>`;
     return;
   }
 
@@ -384,21 +387,8 @@ function renderTaskList(area) {
     return;
   }
 
+  renderTaskCards(area);
   if (isCtrl) {
-    // ── 智控器：虛擬捲動（只渲染可見卡片） ──
-    cards._vsArea  = area;
-    cards._vsStart = -1;
-    cards._vsEnd   = -1;
-    cards.scrollTop = 0;
-
-    // 綁定捲動監聽（同一個 element 只綁一次）
-    if (!cards._vsListener) {
-      cards._vsListener = () => {
-        if (CTRL_MODES.includes(mode)) vsRender(cards._vsArea);
-      };
-      cards.addEventListener("scroll", cards._vsListener, { passive: true });
-    }
-    vsRender(area);
 
     // ── 地圖：優先重用已建好的 cluster group（離開回來不必重建 1000+ marker）──
     if (clusterGroup) { map.removeLayer(clusterGroup); clusterGroup = null; }
@@ -415,10 +405,6 @@ function renderTaskList(area) {
     }
 
   } else {
-    // ── 蘆竹/楊梅：原本全量渲染（筆數少，不需虛擬捲動）──
-    const colors = TASK_COLORS;
-    cards.innerHTML = list.map(t => buildCardHtml(t, area, colors)).join("");
-
     if (clusterGroup) { map.removeLayer(clusterGroup); clusterGroup = null; }
     favMarkers.forEach(m => map.removeLayer(m));
     favMarkers = list.filter(t => t.lat && t.lng).map(t => {
@@ -427,6 +413,41 @@ function renderTaskList(area) {
       return m;
     });
   }
+}
+
+function matchTask(t, q) {
+  if (!q) return true;
+  const hay = [t.id, t.address, t.label, t.added_by].filter(Boolean).join(" ").toLowerCase();
+  return q.toLowerCase().split(/\s+/).filter(Boolean).every(w => hay.includes(w));
+}
+
+function filteredTasks(area) {
+  const q = (document.getElementById("taskSearch")?.value || "").trim();
+  const list = taskCache[area] || [];
+  return q ? list.filter(t => matchTask(t, q)) : list;
+}
+
+function renderTaskCards(area) {
+  const cards = document.getElementById("taskCards");
+  if (!(taskCache[area] || []).length) return;
+  if (CTRL_MODES.includes(area)) {
+    cards._vsArea  = area;
+    cards._vsStart = -1;
+    cards._vsEnd   = -1;
+    cards.scrollTop = 0;
+    if (!cards._vsListener) {
+      cards._vsListener = () => {
+        if (CTRL_MODES.includes(mode)) vsRender(cards._vsArea);
+      };
+      cards.addEventListener("scroll", cards._vsListener, { passive: true });
+    }
+    vsRender(area);
+    return;
+  }
+  const shown = filteredTasks(area);
+  cards.innerHTML = shown.length
+    ? shown.map(t => buildCardHtml(t, area, TASK_COLORS)).join("")
+    : `<p class="task-empty">找不到符合的項目</p>`;
 }
 
 function goToTask(id) {
