@@ -160,6 +160,7 @@ async function fetchLampPhoto(view, force) {
 
 const PREFETCH_MODES = ["luzhu", "yangmei"];
 let progressRun = null;
+const isPhone = () => window.matchMedia("(hover: none) and (pointer: coarse)").matches;
 
 function photoProgressText(p) {
   if (!p.total) return null;
@@ -180,7 +181,8 @@ async function showPhotoProgress(area, isCurrent) {
   while (progressRun === run && isCurrent()) {
     let p;
     try { p = await photoJson(`/photo-prefetch/${area}`); } catch { return; }
-    if (progressRun !== run || !isCurrent()) return;
+    // 手機不顯示，但上面那次詢問不能省：伺服器靠它補抓清單上還缺的照片
+    if (isPhone() || progressRun !== run || !isCurrent()) return;
     const s = photoProgressText(p);
     el.hidden = !s;
     if (s) { el.textContent = s.text; el.className = s.warn ? "warn" : ""; }

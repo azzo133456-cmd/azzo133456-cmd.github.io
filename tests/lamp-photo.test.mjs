@@ -111,6 +111,20 @@ test("清單上看得到準備好幾支、哪幾支抓不到、電腦有沒有�
   assert.match(mapSrc, /async function loadAndRenderTasks\(area\) \{\r?\n  showPhotoProgress\(/);
 });
 
+test("手機上不顯示照片準備進度，但仍要問伺服器一次（靠它補抓）；電腦照常顯示", async () => {
+  const run = async phone => {
+    const el = { hidden: true }, calls = [];
+    const show = new Function("window", "API", "apiFetch", "document", "setTimeout", src + "\nreturn showPhotoProgress;")(
+      { addEventListener() {}, matchMedia: () => ({ matches: phone }) }, "api",
+      async url => { calls.push(url); return { ok: true, status: 200, json: async () => ({ total: 2, ready: 1, failed: [{ lamp_no: "071", error: "查不到路燈" }], agent: agent({ state: "login_required" }) }) }; },
+      { getElementById: () => el }, () => {});
+    await show("yangmei", () => true);
+    return { hidden: el.hidden, calls };
+  };
+  assert.deepEqual(await run(true), { hidden: true, calls: ["api/photo-prefetch/yangmei"] });
+  assert.deepEqual(await run(false), { hidden: false, calls: ["api/photo-prefetch/yangmei"] });
+});
+
 test("iPhone：手機裡只能存原始位元組（存 Blob 的話，關掉 App 重開會變破圖）", async () => {
   const rows = new Map();
   const store = { put: r => { rows.set(r.no, r); return {}; }, get: no => ({ result: rows.get(no) }), delete: no => { rows.delete(no); return {}; }, count: () => ({}) };
