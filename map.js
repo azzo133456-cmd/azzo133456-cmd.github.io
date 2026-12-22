@@ -4,7 +4,7 @@
 const API = "https://api.azzo133456.page";
 
 // 目前版本（每次發布新版時連同 index.html 的 ?v= 與 version.json 一起更新）
-const APP_VERSION = "96";
+const APP_VERSION = "97";
 
 // HTML 跳脫：避免地址/編號/名稱含特殊字元時破版或被注入
 function escapeHtml(s) {
@@ -542,6 +542,7 @@ function popupHTML(t, isFav = false) {
     <span style="display:inline-flex;gap:8px;margin-top:4px;flex-wrap:wrap;">
       <a href="${nav}" target="_blank" style="background:#1a73e8;color:#fff;border:none;border-radius:6px;padding:4px 10px;cursor:pointer;font-size:13px;text-decoration:none;display:inline-flex;align-items:center;">導航</a>
       <button onclick="openEdit('${id}','${addrEsc}',${lat},${lng},${watt ?? "null"},${col ?? "null"})">編輯</button>
+      ${photoButton(String(id), mode)}
       ${btn}
     </span>
   `;

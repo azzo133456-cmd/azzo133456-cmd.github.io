@@ -1,0 +1,169 @@
+const PHOTO_MODES = ["luzhu", "yangmei", "paiwai", "lzpaiwai", "ympaiwai", "ymctrl", "tyctrl"];
+const PHOTO_CACHE_MAX = 300;
+
+function photoButton(id, mode) {
+  return PHOTO_MODES.includes(mode) && /^[0-9A-Za-z]{4,12}$/.test(id) ? `<button onclick="openLampPhoto('${id}')">照片</button>` : "";
+}
+
+function photoTime(ms) {
+  return new Date(ms).toLocaleString("zh-TW", { timeZone: "Asia/Taipei", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+}
+
+function photoStatus(v) {
+  if (v.job?.status === "failed") return { text: `抓不到：${v.job.error}`, retry: true };
+  const a = v.agent;
+  if (!a.paired) return { text: "還沒設定代抓電腦。請管理員用辦公室電腦（有裝擴充的 Chrome）打開這個地圖來設定。", warn: true };
+  if (!a.online) return { text: `辦公室電腦沒連線（最後連線 ${photoTime(a.last_seen)}）。連上後會自動抓，也可以晚點再看。`, warn: true };
+  if (a.state === "login_required") return { text: "辦公室電腦的智能路燈系統登入過期了，請人重新登入，登入後會自動抓。", warn: true };
+  if (a.state === "blocked") return { text: "智能路燈系統拒絕連線，已停止代抓。請到辦公室電腦確認。", warn: true };
+  if (a.state === "no_tab") return { text: "辦公室電腦沒有打開智能路燈系統，請人打開並登入，之後會自動抓。", warn: true };
+  return { text: v.job?.status === "working" ? "辦公室電腦抓取中…" : "排隊中…" };
+}
+
+function photoDb() {
+  return new Promise((resolve, reject) => {
+    const r = indexedDB.open("lamp_photos", 1);
+    r.onupgradeneeded = () => r.result.createObjectStore("photos", { keyPath: "no" }).createIndex("seen", "seen");
+    r.onsuccess = () => resolve(r.result);
+    r.onerror = () => reject(r.error);
+  });
+}
+async function photoStore(mode, fn) {
+  const db = await photoDb();
+  try {
+    return await new Promise((resolve, reject) => {
+      const tx = db.transaction("photos", mode);
+      const req = fn(tx.objectStore("photos"));
+      tx.oncomplete = () => resolve(req?.result);
+      tx.onerror = tx.onabort = () => reject(tx.error);
+    });
+  } finally { db.close(); }
+}
+const photoCache = {
+  async get(no) {
+    try {
+      const hit = await photoStore("readonly", s => s.get(no));
+      if (hit) await photoStore("readwrite", s => s.put({ ...hit, seen: Date.now() }));
+      return hit;
+    } catch { return null; }
+  },
+  async put(no, blob, fetched_at) {
+    try {
+      await photoStore("readwrite", s => s.put({ no, blob, fetched_at, seen: Date.now() }));
+      await photoStore("readwrite", s => {
+        s.count().onsuccess = e => {
+          let extra = e.target.result - PHOTO_CACHE_MAX;
+          if (extra <= 0) return;
+          s.index("seen").openCursor().onsuccess = ev => {
+            const c = ev.target.result;
+            if (c && extra-- > 0) { c.delete(); c.continue(); }
+          };
+        };
+      });
+    } catch (e) { console.warn("照片沒辦法存在這支手機：", e); }
+  },
+  clear() { return photoStore("readwrite", s => s.clear()).catch(() => {}); },
+};
+
+let photoView = null;
+
+function closeLampPhoto() {
+  if (!photoView) return;
+  photoView.closed = true;
+  if (photoView.url) URL.revokeObjectURL(photoView.url);
+  photoView.el.remove();
+  photoView = null;
+}
+
+function paintPhoto(view, blob, fetchedAt, fromPhone) {
+  if (view.closed) return;
+  if (view.url) URL.revokeObjectURL(view.url);
+  view.url = URL.createObjectURL(blob);
+  view.img.src = view.url;
+  view.img.hidden = false;
+  view.when.textContent = `${photoTime(fetchedAt)} 抓取${fromPhone ? "（存在手機）" : ""}`;
+  view.note.hidden = true;
+}
+
+function notePhoto(view, { text, warn, retry }) {
+  if (view.closed) return;
+  view.note.hidden = false;
+  view.note.className = "photo-note" + (warn || retry ? " warn" : "");
+  view.note.textContent = text;
+  if (retry) {
+    const b = document.createElement("button");
+    b.textContent = "再試一次";
+    b.onclick = () => fetchLampPhoto(view, true);
+    view.note.append(document.createElement("br"), b);
+  }
+}
+
+async function photoJson(path, init) {
+  const res = await apiFetch(API + path, init);
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.message || data.error || `HTTP ${res.status}`);
+  return data;
+}
+
+async function fetchLampPhoto(view, force) {
+  const run = view.run = {};
+  const active = () => !view.closed && view.run === run;
+  view.again.disabled = true;
+  const ask = f => photoJson(`/lamp-photos/${view.no}/request`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ force: f }) });
+  try {
+    notePhoto(view, { text: "跟伺服器要照片…" });
+    let v = await ask(force);
+    let misses = 0;
+    while (active()) {
+      if (!v.job && v.fetched_at) {
+        const res = await apiFetch(`${API}/lamp-photos/${view.no}/image`);
+        if (res.ok) {
+          const blob = await res.blob();
+          await photoCache.put(view.no, blob, v.fetched_at);
+          if (active()) paintPhoto(view, blob, v.fetched_at, false);
+          return;
+        }
+        v = { ...v, fetched_at: null };
+      }
+      if (!v.job) {
+        if (++misses > 2) throw new Error("照片一直傳不過來，請再試一次");
+        v = await ask(false);
+        continue;
+      }
+      notePhoto(view, photoStatus(v));
+      if (v.job.status === "failed") return;
+      await new Promise(r => setTimeout(r, 2500));
+      if (active()) v = await photoJson(`/lamp-photos/${view.no}`);
+    }
+  } catch (e) {
+    if (active()) notePhoto(view, { text: `要不到照片：${e.message}`, retry: true });
+  } finally {
+    if (active()) view.again.disabled = false;
+  }
+}
+
+async function openLampPhoto(no) {
+  closeLampPhoto();
+  const el = document.createElement("div");
+  el.className = "photo-view";
+  el.innerHTML = `<div class="photo-bar"><div><b></b><small></small></div><button class="photo-again">重抓</button><button class="photo-close">✕</button></div>
+    <div class="photo-note"></div><div class="photo-body"><img alt="路燈照片" hidden></div>`;
+  const view = photoView = {
+    no, el, closed: false, img: el.querySelector("img"), note: el.querySelector(".photo-note"),
+    when: el.querySelector("small"), again: el.querySelector(".photo-again"),
+  };
+  el.querySelector("b").textContent = `路燈 ${no}`;
+  el.querySelector(".photo-close").onclick = closeLampPhoto;
+  view.again.onclick = () => fetchLampPhoto(view, true);
+  view.img.onclick = () => el.classList.toggle("zoomed");
+  document.body.appendChild(el);
+  const hit = await photoCache.get(no);
+  if (view.closed) return;
+  if (hit) paintPhoto(view, hit.blob, hit.fetched_at, true);
+  else await fetchLampPhoto(view, false);
+}
+
+window.addEventListener("lamp-locked", () => {
+  closeLampPhoto();
+  if (!localStorage.getItem(AUTH_TOKEN_KEY)) photoCache.clear();
+});

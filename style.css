@@ -644,3 +644,18 @@ dialog.modal.auth-modal { max-width: 96vw; max-height: 92dvh; overflow: auto; }
 .auth-box .user-row button { font-size: 13px; padding: 6px 9px; }
 .user-row strong { font-size: 14px; }
 .task-card-attribution { color: #768298; font-size: 11px; margin-top: 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.photo-view { position: fixed; inset: 0; z-index: 20000; background: #111; display: flex; flex-direction: column; }
+.photo-bar { display: flex; align-items: center; gap: 8px; padding: 10px 12px; padding-top: max(10px, env(safe-area-inset-top)); background: #2f4f7f; color: #fff; }
+.photo-bar > div { flex: 1; min-width: 0; }
+.photo-bar b { display: block; font-size: 16px; }
+.photo-bar small { font-size: 12px; opacity: .85; }
+.photo-bar button { border: 0; border-radius: 8px; padding: 9px 14px; font-size: 15px; background: #fff; color: #2f4f7f; cursor: pointer; }
+.photo-bar button:disabled { opacity: .5; }
+.photo-note { padding: 12px 16px; font-size: 15px; line-height: 1.6; background: #eff3fb; color: #243b60; overflow-wrap: anywhere; }
+.photo-note.warn { background: #fff4e0; color: #7a4a00; }
+.photo-note button { margin-top: 8px; border: 0; border-radius: 8px; padding: 9px 16px; font-size: 15px; background: #2f4f7f; color: #fff; }
+.photo-note[hidden] { display: none; }
+.photo-body { flex: 1; min-height: 0; overflow: auto; display: flex; touch-action: pan-x pan-y pinch-zoom; }
+.photo-body img { max-width: 100%; max-height: 100%; margin: auto; cursor: zoom-in; }
+.photo-body img[hidden] { display: none; }
+.photo-view.zoomed .photo-body img { max-width: none; max-height: none; width: 230%; cursor: zoom-out; margin: 0; }
