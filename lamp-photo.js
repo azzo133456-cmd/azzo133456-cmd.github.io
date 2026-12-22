@@ -9,15 +9,18 @@ function photoTime(ms) {
   return new Date(ms).toLocaleString("zh-TW", { timeZone: "Asia/Taipei", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
 }
 
-function photoStatus(v) {
-  if (v.job?.status === "failed") return { text: `抓不到：${v.job.error}`, retry: true };
-  const a = v.agent;
+function photoAgentProblem(a) {
   if (!a.paired) return { text: "還沒設定代抓電腦。請管理員用辦公室電腦（有裝擴充的 Chrome）打開這個地圖來設定。", warn: true };
   if (!a.online) return { text: `辦公室電腦沒連線（最後連線 ${photoTime(a.last_seen)}）。連上後會自動抓，也可以晚點再看。`, warn: true };
   if (a.state === "login_required") return { text: "辦公室電腦的智能路燈系統登入過期了，請人重新登入，登入後會自動抓。", warn: true };
   if (a.state === "blocked") return { text: "智能路燈系統拒絕連線，已停止代抓。請到辦公室電腦確認。", warn: true };
   if (a.state === "no_tab") return { text: "辦公室電腦沒有打開智能路燈系統，請人打開並登入，之後會自動抓。", warn: true };
-  return { text: v.job?.status === "working" ? "辦公室電腦抓取中…" : "排隊中…" };
+  return null;
+}
+
+function photoStatus(v) {
+  if (v.job?.status === "failed") return { text: `抓不到：${v.job.error}`, retry: true };
+  return photoAgentProblem(v.agent) || { text: v.job?.status === "working" ? "辦公室電腦抓取中…" : "排隊中…" };
 }
 
 function photoDb() {
@@ -75,17 +78,17 @@ function closeLampPhoto() {
   photoView = null;
 }
 
-function paintPhoto(view, blob, fetchedAt, fromPhone) {
+function paintPhoto(view, blob, fetchedAt, fromPhone, checkedAt) {
   if (view.closed) return;
   if (view.url) URL.revokeObjectURL(view.url);
   view.url = URL.createObjectURL(blob);
   view.img.src = view.url;
   view.img.hidden = false;
-  view.when.textContent = `${photoTime(fetchedAt)} 抓取${fromPhone ? "（存在手機）" : ""}`;
+  view.when.textContent = `${photoTime(fetchedAt)} 抓取${fromPhone ? "（存在手機）" : checkedAt ? "・剛確認過，系統照片沒有更新" : ""}`;
   view.note.hidden = true;
 }
 
-function notePhoto(view, { text, warn, retry }) {
+function notePhoto(view, { text, warn, retry }, force = false) {
   if (view.closed) return;
   view.note.hidden = false;
   view.note.className = "photo-note" + (warn || retry ? " warn" : "");
@@ -93,7 +96,7 @@ function notePhoto(view, { text, warn, retry }) {
   if (retry) {
     const b = document.createElement("button");
     b.textContent = "再試一次";
-    b.onclick = () => fetchLampPhoto(view, true);
+    b.onclick = () => fetchLampPhoto(view, force);
     view.note.append(document.createElement("br"), b);
   }
 }
@@ -113,14 +116,14 @@ async function fetchLampPhoto(view, force) {
   try {
     notePhoto(view, { text: "跟伺服器要照片…" });
     let v = await ask(force);
-    let misses = 0;
+    let misses = 0, polls = 0;
     while (active()) {
       if (!v.job && v.fetched_at) {
         const res = await apiFetch(`${API}/lamp-photos/${view.no}/image`);
         if (res.ok) {
           const blob = await res.blob();
           await photoCache.put(view.no, blob, v.fetched_at);
-          if (active()) paintPhoto(view, blob, v.fetched_at, false);
+          if (active()) paintPhoto(view, blob, v.fetched_at, false, v.checked_at);
           return;
         }
         v = { ...v, fetched_at: null };
@@ -130,15 +133,44 @@ async function fetchLampPhoto(view, force) {
         v = await ask(false);
         continue;
       }
-      notePhoto(view, photoStatus(v));
+      notePhoto(view, photoStatus(v), force);
       if (v.job.status === "failed") return;
-      await new Promise(r => setTimeout(r, 2500));
+      await new Promise(r => setTimeout(r, ++polls <= 8 ? 1000 : 2500));
       if (active()) v = await photoJson(`/lamp-photos/${view.no}`);
     }
   } catch (e) {
-    if (active()) notePhoto(view, { text: `要不到照片：${e.message}`, retry: true });
+    if (active()) notePhoto(view, { text: `要不到照片：${e.message}`, retry: true }, force);
   } finally {
     if (active()) view.again.disabled = false;
+  }
+}
+
+const PREFETCH_MODES = ["luzhu", "yangmei"];
+let progressRun = null;
+
+function photoProgressText(p) {
+  if (!p.total) return null;
+  const lines = [p.saved === p.total ? `📷 照片都存好了（${p.total} 支）` : `📷 照片已存 ${p.saved}／${p.total} 支`];
+  if (p.failed.length) lines.push(`抓不到 ${p.failed.length} 支：${p.failed.slice(0, 5).map(f => `${f.lamp_no}（${f.error}）`).join("、")}${p.failed.length > 5 ? "…" : ""}`);
+  const problem = p.saved + p.failed.length < p.total && photoAgentProblem(p.agent);
+  if (problem) lines.push(problem.text);
+  return { text: lines.join("\n"), warn: Boolean(problem || p.failed.length) };
+}
+
+async function showPhotoProgress(area, isCurrent) {
+  const el = document.getElementById("photoProgress");
+  const run = progressRun = {};
+  el.hidden = true;
+  if (!PREFETCH_MODES.includes(area)) return;
+  while (progressRun === run && isCurrent()) {
+    let p;
+    try { p = await photoJson(`/photo-prefetch/${area}`); } catch { return; }
+    if (progressRun !== run || !isCurrent()) return;
+    const s = photoProgressText(p);
+    el.hidden = !s;
+    if (s) { el.textContent = s.text; el.className = s.warn ? "warn" : ""; }
+    if (p.saved + p.failed.length >= p.total) return;
+    await new Promise(r => setTimeout(r, 15000));
   }
 }
 

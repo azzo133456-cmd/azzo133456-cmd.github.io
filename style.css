@@ -659,3 +659,6 @@ dialog.modal.auth-modal { max-width: 96vw; max-height: 92dvh; overflow: auto; }
 .photo-body img { max-width: 100%; max-height: 100%; margin: auto; cursor: zoom-in; }
 .photo-body img[hidden] { display: none; }
 .photo-view.zoomed .photo-body img { max-width: none; max-height: none; width: 230%; cursor: zoom-out; margin: 0; }
+#photoProgress { flex: none; padding: 6px 14px; font-size: 13px; line-height: 1.5; color: #2f4f7f; white-space: pre-line; overflow-wrap: anywhere; }
+#photoProgress.warn { color: #7a4a00; background: #fff4e0; }
+#photoProgress[hidden] { display: none; }

@@ -17,7 +17,7 @@ function load(replies = []) {
     return { ok: (r.status || 200) < 400, status: r.status || 200, json: async () => r.body, blob: async () => "BLOB" };
   };
   const fn = new Function("window", "API", "apiFetch", "localStorage", "AUTH_TOKEN_KEY", "setTimeout", "URL", "document", "indexedDB",
-    src + "\nphotoCache.put = async (...a) => { put.push(a); }; const put = [];\nreturn { photoButton, photoStatus, fetchLampPhoto, put };");
+    src + "\nphotoCache.put = async (...a) => { put.push(a); }; const put = [];\nreturn { photoButton, photoStatus, photoProgressText, fetchLampPhoto, put };");
   const el = () => ({ append() {}, dataset: {} });
   const api = fn({ addEventListener() {} }, "api", apiFetch, {}, "k", f => queueMicrotask(f), { createObjectURL: b => "url:" + b, revokeObjectURL() {} },
     { createElement: el }, null);
@@ -84,6 +84,30 @@ test("失敗要停下來講原因並給再試一次；連不上也一樣", async
   await b.fetchLampPhoto(b.view, false);
   assert.match(b.view.note.textContent, /50 支/);
   assert.equal(b.view.again.disabled, false);
+});
+
+test("重抓發現沒更新要講明白；失敗後「再試一次」不能偷偷變成重抓", async () => {
+  const a = load([{ body: { job: null, fetched_at: 1765000000000, checked_at: 1766000000000, agent: agent() } }, { body: null }]);
+  await a.fetchLampPhoto(a.view, true);
+  assert.match(a.view.when.textContent, /沒有更新/);
+  const src2 = src.match(/b\.onclick = \(\) => fetchLampPhoto\(view, (\w+)\)/);
+  assert.equal(src2[1], "force");
+  const b = load([{ body: { job: { status: "failed", error: "逾時" }, agent: agent() } }, { body: { job: { status: "failed", error: "逾時" }, agent: agent() } }]);
+  let retry;
+  b.view.note.append = (br, btn) => { retry = btn; };
+  await b.fetchLampPhoto(b.view, false);
+  await retry.onclick();
+  assert.match(b.calls[1], /"force":false/);
+});
+
+test("清單上看得到存了幾支、哪幾支抓不到、電腦有沒有在抓", () => {
+  const { photoProgressText: t } = load();
+  assert.equal(t({ total: 0, saved: 0, failed: [], agent: agent() }), null);
+  assert.deepEqual(t({ total: 17, saved: 17, failed: [], agent: agent({ online: false }) }), { text: "📷 照片都存好了（17 支）", warn: false });
+  assert.deepEqual(t({ total: 17, saved: 3, failed: [], agent: agent() }), { text: "📷 照片已存 3／17 支", warn: false });
+  assert.match(t({ total: 17, saved: 3, failed: [], agent: agent({ state: "login_required" }) }).text, /登入過期/);
+  assert.match(t({ total: 2, saved: 1, failed: [{ lamp_no: "071", error: "查不到路燈" }], agent: agent() }).text, /抓不到 1 支：071（查不到路燈）/);
+  assert.match(mapSrc, /async function loadAndRenderTasks\(area\) \{\r?\n  showPhotoProgress\(/);
 });
 
 test("版本號一致，不然手機會拿到舊檔", () => {
