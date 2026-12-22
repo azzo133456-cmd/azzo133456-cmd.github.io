@@ -153,8 +153,10 @@ function photoProgressText(p) {
   const lines = [p.saved === p.total ? `📷 照片都存好了（${p.total} 支）` : `📷 照片已存 ${p.saved}／${p.total} 支`];
   if (p.failed.length) lines.push(`抓不到 ${p.failed.length} 支：${p.failed.slice(0, 5).map(f => `${f.lamp_no}（${f.error}）`).join("、")}${p.failed.length > 5 ? "…" : ""}`);
   const problem = p.saved + p.failed.length < p.total && photoAgentProblem(p.agent);
+  const old = p.saved < p.total && p.agent.outdated;
   if (problem) lines.push(problem.text);
-  return { text: lines.join("\n"), warn: Boolean(problem || p.failed.length) };
+  else if (old) lines.push("辦公室電腦的擴充是舊版，請到 chrome://extensions 重新載入，才會自動抓。");
+  return { text: lines.join("\n"), warn: Boolean(problem || old || p.failed.length) };
 }
 
 async function showPhotoProgress(area, isCurrent) {

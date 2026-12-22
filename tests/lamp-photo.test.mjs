@@ -107,6 +107,7 @@ test("清單上看得到存了幾支、哪幾支抓不到、電腦有沒有在�
   assert.deepEqual(t({ total: 17, saved: 3, failed: [], agent: agent() }), { text: "📷 照片已存 3／17 支", warn: false });
   assert.match(t({ total: 17, saved: 3, failed: [], agent: agent({ state: "login_required" }) }).text, /登入過期/);
   assert.match(t({ total: 2, saved: 1, failed: [{ lamp_no: "071", error: "查不到路燈" }], agent: agent() }).text, /抓不到 1 支：071（查不到路燈）/);
+  assert.match(t({ total: 2, saved: 1, failed: [], agent: agent({ outdated: true }) }).text, /舊版.*重新載入/);
   assert.match(mapSrc, /async function loadAndRenderTasks\(area\) \{\r?\n  showPhotoProgress\(/);
 });
 
