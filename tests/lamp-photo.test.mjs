@@ -100,14 +100,14 @@ test("重抓發現沒更新要講明白；失敗後「再試一次」不能偷�
   assert.match(b.calls[1], /"force":false/);
 });
 
-test("清單上看得到存了幾支、哪幾支抓不到、電腦有沒有在抓", () => {
+test("清單上看得到準備好幾支、哪幾支抓不到、電腦有沒有在抓", () => {
   const { photoProgressText: t } = load();
-  assert.equal(t({ total: 0, saved: 0, failed: [], agent: agent() }), null);
-  assert.deepEqual(t({ total: 17, saved: 17, failed: [], agent: agent({ online: false }) }), { text: "📷 照片都存好了（17 支）", warn: false });
-  assert.deepEqual(t({ total: 17, saved: 3, failed: [], agent: agent() }), { text: "📷 照片已存 3／17 支", warn: false });
-  assert.match(t({ total: 17, saved: 3, failed: [], agent: agent({ state: "login_required" }) }).text, /登入過期/);
-  assert.match(t({ total: 2, saved: 1, failed: [{ lamp_no: "071", error: "查不到路燈" }], agent: agent() }).text, /抓不到 1 支：071（查不到路燈）/);
-  assert.match(t({ total: 2, saved: 1, failed: [], agent: agent({ outdated: true }) }).text, /舊版.*重新載入/);
+  assert.equal(t({ total: 0, ready: 0, failed: [], agent: agent() }), null);
+  assert.deepEqual(t({ total: 17, ready: 17, failed: [], agent: agent({ online: false }) }), { text: "📷 照片都準備好了（17 支），點了馬上看", warn: false });
+  assert.deepEqual(t({ total: 17, ready: 3, failed: [], agent: agent() }), { text: "📷 照片準備好 3／17 支", warn: false });
+  assert.match(t({ total: 17, ready: 3, failed: [], agent: agent({ state: "login_required" }) }).text, /登入過期/);
+  assert.match(t({ total: 2, saved: 2, ready: 1, failed: [{ lamp_no: "071", error: "查不到路燈" }], agent: agent() }).text, /抓不到 1 支：071（查不到路燈）/);
+  assert.match(t({ total: 2, saved: 2, ready: 1, failed: [], agent: agent({ outdated: true }) }).text, /舊版.*重新載入/);
   assert.match(mapSrc, /async function loadAndRenderTasks\(area\) \{\r?\n  showPhotoProgress\(/);
 });
 

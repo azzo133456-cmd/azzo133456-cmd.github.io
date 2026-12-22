@@ -12,7 +12,7 @@ function createAuthenticatedFetch({ api, fetchImpl, getToken, onUnauthorized, ba
     const headers = new Headers(input instanceof Request ? input.headers : undefined);
     new Headers(init.headers).forEach((value, key) => headers.set(key, value));
     if (token && !login) headers.set("Authorization", `Bearer ${token}`);
-    const response = await fetchImpl(input, { ...init, headers, cache: "no-store" });
+    const response = await fetchImpl(input, { ...init, headers });
     if (!login && token !== getToken()) throw new Error("登入狀態已變更，請重新操作");
     if (!login && response.status === 401) {
       onUnauthorized();

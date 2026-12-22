@@ -24,7 +24,7 @@ test("API requests attach Bearer while preserving method, body and headers", asy
   assert.equal(request[1].headers.get("Content-Type"), "application/json");
   assert.equal(request[1].method, "POST");
   assert.equal(request[1].body, '{"id":"1"}');
-  assert.equal(request[1].cache, "no-store");
+  assert.equal(request[1].cache, undefined, "指定 no-store 會讓瀏覽器連跨網域詢問結果都不記，每個動作多等一趟；不快取由伺服器標頭負責");
 });
 
 test("Request inputs preserve headers and accept init overrides", async () => {
