@@ -15,6 +15,7 @@ function photoAgentProblem(a) {
   if (a.state === "login_required") return { text: "辦公室電腦的智能路燈系統登入過期了，請人重新登入，登入後會自動抓。", warn: true };
   if (a.state === "blocked") return { text: "智能路燈系統拒絕連線，已停止代抓。請到辦公室電腦確認。", warn: true };
   if (a.state === "no_tab") return { text: "辦公室電腦沒有打開智能路燈系統，請人打開並登入，之後會自動抓。", warn: true };
+  if (a.silent) return { text: "辦公室電腦沒有回應，可能是智能路燈系統沒打開或沒登入，請人看一下。恢復後會自動抓。", warn: true };
   return null;
 }
 
