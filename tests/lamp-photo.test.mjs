@@ -42,6 +42,7 @@ test("每一種卡住的原因手機都講得出來，不會只顯示抓取中",
   assert.match(t({ state: "blocked" }), /拒絕/);
   assert.match(t({ state: "no_tab" }), /沒有打開/);
   assert.match(t({ silent: true }), /沒有回應/);
+  assert.match(t({ state: "stalled" }), /重新整理/);
   assert.match(t({ silent: true }, { status: "working" }), /沒有回應/);
   assert.match(t({}, { status: "working" }), /抓取中/);
   const failed = photoStatus({ agent: agent(), job: { status: "failed", error: "查不到路燈 1" } });
