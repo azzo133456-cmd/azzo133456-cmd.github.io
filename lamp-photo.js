@@ -116,7 +116,7 @@ async function fetchLampPhoto(view, force) {
   try {
     notePhoto(view, { text: "跟伺服器要照片…" });
     let v = await ask(force);
-    let misses = 0, polls = 0;
+    let misses = 0;
     while (active()) {
       if (!v.job && v.fetched_at) {
         const res = await apiFetch(`${API}/lamp-photos/${view.no}/image`);
@@ -135,8 +135,7 @@ async function fetchLampPhoto(view, force) {
       }
       notePhoto(view, photoStatus(v), force);
       if (v.job.status === "failed") return;
-      await new Promise(r => setTimeout(r, ++polls <= 8 ? 1000 : 2500));
-      if (active()) v = await photoJson(`/lamp-photos/${view.no}`);
+      v = await photoJson(`/lamp-photos/${view.no}?wait=${v.job.status}`);
     }
   } catch (e) {
     if (active()) notePhoto(view, { text: `要不到照片：${e.message}`, retry: true }, force);
