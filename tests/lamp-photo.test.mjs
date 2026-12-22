@@ -111,6 +111,23 @@ test("清單上看得到準備好幾支、哪幾支抓不到、電腦有沒有�
   assert.match(mapSrc, /async function loadAndRenderTasks\(area\) \{\r?\n  showPhotoProgress\(/);
 });
 
+test("iPhone：手機裡只能存原始位元組（存 Blob 的話，關掉 App 重開會變破圖）", async () => {
+  const rows = new Map();
+  const store = { put: r => { rows.set(r.no, r); return {}; }, get: no => ({ result: rows.get(no) }), delete: no => { rows.delete(no); return {}; }, count: () => ({}) };
+  const cache = new Function("window", "photoStoreStub", src.replace(/async function photoStore\(mode, fn\) \{/, "async function photoStore(mode, fn) { return fn(photoStoreStub)?.result;") + "\nreturn photoCache;")({ addEventListener() {} }, store);
+  await cache.put("1309746", new Blob([new Uint8Array([255, 216, 7])], { type: "image/jpeg" }), 5);
+  const saved = rows.get("1309746");
+  assert.ok(saved.bytes instanceof ArrayBuffer);
+  assert.ok(!Object.values(saved).some(v => v instanceof Blob));
+  const hit = await cache.get("1309746");
+  assert.deepEqual([...new Uint8Array(await hit.blob.arrayBuffer())], [255, 216, 7]);
+  assert.equal(hit.fetched_at, 5);
+});
+
+test("手機裡那份打不開，要自動改跟伺服器拿，不能停在破圖", () => {
+  assert.match(src, /img\.onerror = async \(\) => \{[\s\S]*?photoCache\.remove\(view\.no\);\s*if \(fromPhone\) return fetchLampPhoto\(view, false\);/);
+});
+
 test("版本號一致，不然手機會拿到舊檔", () => {
   const v = JSON.parse(readFileSync(new URL("../version.json", import.meta.url), "utf8")).version;
   assert.match(mapSrc, new RegExp(`APP_VERSION = "${v}"`));

@@ -25,8 +25,11 @@ function photoStatus(v) {
 
 function photoDb() {
   return new Promise((resolve, reject) => {
-    const r = indexedDB.open("lamp_photos", 1);
-    r.onupgradeneeded = () => r.result.createObjectStore("photos", { keyPath: "no" }).createIndex("seen", "seen");
+    const r = indexedDB.open("lamp_photos", 2);
+    r.onupgradeneeded = () => {
+      if (r.result.objectStoreNames.contains("photos")) r.result.deleteObjectStore("photos");
+      r.result.createObjectStore("photos", { keyPath: "no" }).createIndex("seen", "seen");
+    };
     r.onsuccess = () => resolve(r.result);
     r.onerror = () => reject(r.error);
   });
@@ -42,17 +45,20 @@ async function photoStore(mode, fn) {
     });
   } finally { db.close(); }
 }
+// 存原始位元組，不能直接存 Blob：iPhone 關掉 App 重開後，存的 Blob 會變破圖
 const photoCache = {
   async get(no) {
     try {
       const hit = await photoStore("readonly", s => s.get(no));
-      if (hit) await photoStore("readwrite", s => s.put({ ...hit, seen: Date.now() }));
-      return hit;
+      if (!hit) return null;
+      await photoStore("readwrite", s => s.put({ ...hit, seen: Date.now() }));
+      return { blob: new Blob([hit.bytes], { type: "image/jpeg" }), fetched_at: hit.fetched_at };
     } catch { return null; }
   },
   async put(no, blob, fetched_at) {
     try {
-      await photoStore("readwrite", s => s.put({ no, blob, fetched_at, seen: Date.now() }));
+      const bytes = await blob.arrayBuffer();
+      await photoStore("readwrite", s => s.put({ no, bytes, fetched_at, seen: Date.now() }));
       await photoStore("readwrite", s => {
         s.count().onsuccess = e => {
           let extra = e.target.result - PHOTO_CACHE_MAX;
@@ -65,6 +71,7 @@ const photoCache = {
       });
     } catch (e) { console.warn("照片沒辦法存在這支手機：", e); }
   },
+  remove(no) { return photoStore("readwrite", s => s.delete(no)).catch(() => {}); },
   clear() { return photoStore("readwrite", s => s.clear()).catch(() => {}); },
 };
 
@@ -82,6 +89,13 @@ function paintPhoto(view, blob, fetchedAt, fromPhone, checkedAt) {
   if (view.closed) return;
   if (view.url) URL.revokeObjectURL(view.url);
   view.url = URL.createObjectURL(blob);
+  view.img.onerror = async () => {
+    if (view.closed) return;
+    view.img.hidden = true;
+    await photoCache.remove(view.no);
+    if (fromPhone) return fetchLampPhoto(view, false);
+    notePhoto(view, { text: "照片打不開。", retry: true });
+  };
   view.img.src = view.url;
   view.img.hidden = false;
   view.when.textContent = `${photoTime(fetchedAt)} 抓取${fromPhone ? "（存在手機）" : checkedAt ? "・剛確認過，系統照片沒有更新" : ""}`;
