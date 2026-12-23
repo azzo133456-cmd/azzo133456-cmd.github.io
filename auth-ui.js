@@ -121,6 +121,7 @@ function openAccount() {
   if (!LampAuth.user) return showLogin();
   document.getElementById("accountStatus").textContent = "";
   document.getElementById("passwordForm").reset();
+  window.syncPhotoAutoSave?.();
   openModal("accountModal");
 }
 

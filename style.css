@@ -662,3 +662,6 @@ dialog.modal.auth-modal { max-width: 96vw; max-height: 92dvh; overflow: auto; }
 #photoProgress { flex: none; padding: 6px 14px; font-size: 13px; line-height: 1.5; color: #2f4f7f; white-space: pre-line; overflow-wrap: anywhere; }
 #photoProgress.warn { color: #7a4a00; background: #fff4e0; }
 #photoProgress[hidden] { display: none; }
+.auth-box .photo-auto { display: flex; align-items: center; gap: 8px; margin-top: 14px; }
+.auth-box .photo-auto[hidden] { display: none; }
+.auth-box .photo-auto input { width: 20px; height: 20px; flex: none; margin: 0; }

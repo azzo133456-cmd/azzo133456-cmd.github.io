@@ -6,7 +6,7 @@
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
   <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.css" />
   <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.Default.css" />
-  <link rel="stylesheet" href="style.css?v=105" />
+  <link rel="stylesheet" href="style.css?v=106" />
   <style>.auth-locked #appContent { visibility: hidden; } [hidden] { display: none !important; }</style>
   <link rel="manifest" href="manifest.json" />
   <meta name="theme-color" content="#2F4F7F" />
@@ -262,6 +262,7 @@
         <p>變更密碼後，所有裝置都需要重新登入。</p>
         <button type="submit">變更密碼</button>
       </form>
+      <label id="photoAutoSaveRow" class="photo-auto" hidden><input id="photoAutoSave" type="checkbox"> 打開蘆竹、楊梅清單時，先把照片存到這支手機</label>
       <p id="accountStatus" class="auth-status" role="status"></p>
       <div class="auth-actions">
         <button type="button" data-admin-only hidden onclick="openUsers()">管理帳號</button>
@@ -304,13 +305,13 @@
   </dialog>
 
 
-  <script src="auth-fetch.js?v=105"></script>
-  <script src="auth-ui.js?v=105"></script>
+  <script src="auth-fetch.js?v=106"></script>
+  <script src="auth-ui.js?v=106"></script>
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
   <script src="https://unpkg.com/leaflet-rotate@0.2.8/dist/leaflet-rotate-src.js"></script>
   <script src="https://unpkg.com/leaflet.markercluster@1.5.3/dist/leaflet.markercluster.js"></script>
-  <script src="lamp-photo.js?v=105"></script>
-  <script src="map.js?v=105"></script>
+  <script src="lamp-photo.js?v=106"></script>
+  <script src="map.js?v=106"></script>
 
 </body>
 </html>

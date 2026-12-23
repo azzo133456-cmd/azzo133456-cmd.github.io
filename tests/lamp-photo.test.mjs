@@ -117,15 +117,60 @@ test("清單上看得到準備好幾支、哪幾支抓不到、電腦有沒有�
 test("手機上不顯示照片準備進度，但仍要問伺服器一次（靠它補抓）；電腦照常顯示", async () => {
   const run = async phone => {
     const el = { hidden: true }, calls = [];
-    const show = new Function("window", "API", "apiFetch", "document", "setTimeout", src + "\nreturn showPhotoProgress;")(
+    const show = new Function("window", "API", "apiFetch", "document", "setTimeout", "localStorage", src + "\ncleanOldPhotos = async () => {};\nreturn showPhotoProgress;")(
       { addEventListener() {}, matchMedia: () => ({ matches: phone }) }, "api",
       async url => { calls.push(url); return { ok: true, status: 200, json: async () => ({ total: 2, ready: 1, failed: [{ lamp_no: "071", error: "查不到路燈" }], agent: agent({ state: "login_required" }) }) }; },
-      { getElementById: () => el }, () => {});
+      { getElementById: () => el, hidden: false }, (f, ms) => { if (ms < 5000) f(); }, { getItem: () => null });
     await show("yangmei", () => true);
     return { hidden: el.hidden, calls };
   };
   assert.deepEqual(await run(true), { hidden: true, calls: ["api/photo-prefetch/yangmei"] });
   assert.deepEqual(await run(false), { hidden: false, calls: ["api/photo-prefetch/yangmei"] });
+});
+
+function phoneLoad({ store = {}, saved = {}, onList = [], full = false, fail = false } = {}) {
+  const calls = [], rows = new Map(Object.entries(saved));
+  const apiFetch = async (url, init) => {
+    calls.push(url.replace("api", "") + (init?.body ? " " + init.body : ""));
+    if (fail) throw new Error("沒網路");
+    return { ok: true, status: 200, blob: async () => new Blob(["x"]), json: async () => ({ lamps: JSON.parse(init.body).lamps.filter(n => onList.includes(n)) }) };
+  };
+  const api = new Function("window", "API", "apiFetch", "localStorage", "document", "stubRows", "full", src + `
+    photoCache.savedAt = async no => stubRows.get(no) ?? 0;
+    photoCache.keys = async () => [...stubRows.keys()];
+    photoCache.remove = async no => { stubRows.delete(no); };
+    photoCache.put = async (no, b, at) => { if (full) return false; stubRows.set(no, at); return true; };
+    return { savePhotosToPhone, cleanOldPhotos };`)({ addEventListener() {} }, "api", apiFetch,
+    { getItem: k => store[k] ?? null, setItem: (k, v) => { store[k] = v; } }, {}, rows, full);
+  return { ...api, calls, rows, store };
+}
+const two = [{ lamp_no: "0001", fetched_at: 10 }, { lamp_no: "0002", fetched_at: 20 }];
+
+test("清單照片先存到手機：只下載沒有的或有更新的；關掉開關、離開清單、手機空間滿都不能一直下載", async () => {
+  const a = phoneLoad({ saved: { "0001": 10, "0002": 5 } });
+  await a.savePhotosToPhone(two, () => true);
+  assert.deepEqual(a.calls, ["/lamp-photos/0002/image"]);
+  assert.equal(a.rows.get("0002"), 20);
+  const off = phoneLoad({ store: { lamp_photo_autosave: "off" } });
+  await off.savePhotosToPhone(two, () => true);
+  assert.deepEqual(off.calls, []);
+  const left = phoneLoad();
+  await left.savePhotosToPhone(two, () => false);
+  assert.deepEqual(left.calls, []);
+  const full = phoneLoad({ full: true });
+  await full.savePhotosToPhone(two, () => true);
+  assert.equal(full.calls.length, 1);
+});
+
+test("每天清一次：只清不在清單上的；沒網路時不能亂清，下次再清", async () => {
+  const a = phoneLoad({ saved: { "0001": 1, "0002": 2 }, onList: ["0002"] });
+  await a.cleanOldPhotos();
+  assert.deepEqual([...a.rows.keys()], ["0002"]);
+  await a.cleanOldPhotos();
+  assert.equal(a.calls.length, 1, "同一天只清一次");
+  const b = phoneLoad({ saved: { "0001": 1 }, fail: true });
+  await assert.rejects(b.cleanOldPhotos());
+  assert.deepEqual([[...b.rows.keys()], b.store], [["0001"], {}]);
 });
 
 test("iPhone：手機裡只能存原始位元組（存 Blob 的話，關掉 App 重開會變破圖）", async () => {

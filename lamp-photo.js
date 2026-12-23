@@ -47,6 +47,7 @@ async function photoStore(mode, fn) {
     });
   } finally { db.close(); }
 }
+const photoSavedAt = new Map();
 // 存原始位元組，不能直接存 Blob：iPhone 關掉 App 重開後，存的 Blob 會變破圖
 const photoCache = {
   async get(no) {
@@ -61,6 +62,7 @@ const photoCache = {
     try {
       const bytes = await blob.arrayBuffer();
       await photoStore("readwrite", s => s.put({ no, bytes, fetched_at, seen: Date.now() }));
+      photoSavedAt.set(no, fetched_at);
       await photoStore("readwrite", s => {
         s.count().onsuccess = e => {
           let extra = e.target.result - PHOTO_CACHE_MAX;
@@ -71,10 +73,16 @@ const photoCache = {
           };
         };
       });
-    } catch (e) { console.warn("照片沒辦法存在這支手機：", e); }
+      return true;
+    } catch (e) { console.warn("照片沒辦法存在這支手機：", e); return false; }
   },
-  remove(no) { return photoStore("readwrite", s => s.delete(no)).catch(() => {}); },
-  clear() { return photoStore("readwrite", s => s.clear()).catch(() => {}); },
+  async savedAt(no) {
+    if (!photoSavedAt.has(no)) photoSavedAt.set(no, (await photoStore("readonly", s => s.get(no)).catch(() => null))?.fetched_at ?? 0);
+    return photoSavedAt.get(no);
+  },
+  keys() { return photoStore("readonly", s => s.getAllKeys()); },
+  remove(no) { photoSavedAt.delete(no); return photoStore("readwrite", s => s.delete(no)).catch(() => {}); },
+  clear() { photoSavedAt.clear(); return photoStore("readwrite", s => s.clear()).catch(() => {}); },
 };
 
 let photoView = null;
@@ -175,16 +183,60 @@ function photoProgressText(p) {
   return { text: lines.join("\n"), warn: Boolean(problem || old || p.failed.length) };
 }
 
+const autoSaveOn = () => localStorage.getItem("lamp_photo_autosave") !== "off";
+
+function syncPhotoAutoSave() {
+  document.getElementById("photoAutoSaveRow").hidden = !isPhone();
+  const box = document.getElementById("photoAutoSave");
+  box.checked = autoSaveOn();
+  box.onchange = () => localStorage.setItem("lamp_photo_autosave", box.checked ? "on" : "off");
+}
+
+async function savePhotosToPhone(photos, wanted) {
+  for (const p of photos || []) {
+    while (photoView?.again.disabled) await new Promise(r => setTimeout(r, 500));
+    if (!wanted() || !autoSaveOn()) return;
+    if (await photoCache.savedAt(p.lamp_no) >= p.fetched_at) continue;
+    const res = await apiFetch(`${API}/lamp-photos/${p.lamp_no}/image`);
+    if (res.ok && !await photoCache.put(p.lamp_no, await res.blob(), p.fetched_at)) return;
+  }
+}
+
+async function cleanOldPhotos() {
+  const today = new Date().toLocaleDateString("sv-SE", { timeZone: "Asia/Taipei" });
+  if (localStorage.getItem("lamp_photo_cleaned") === today) return;
+  const saved = await photoCache.keys();
+  if (saved.length) {
+    const keep = new Set();
+    for (let i = 0; i < saved.length; i += 500) {
+      const r = await photoJson("/photo-on-list", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ lamps: saved.slice(i, i + 500) }) });
+      r.lamps.forEach(no => keep.add(no));
+    }
+    for (const no of saved) if (!keep.has(no)) await photoCache.remove(no);
+  }
+  localStorage.setItem("lamp_photo_cleaned", today);
+}
+
 async function showPhotoProgress(area, isCurrent) {
   const el = document.getElementById("photoProgress");
   const run = progressRun = {};
   el.hidden = true;
+  cleanOldPhotos().catch(e => console.warn("舊照片這次沒清成，下次打開再清：", e));
   if (!PREFETCH_MODES.includes(area)) return;
   while (progressRun === run && isCurrent()) {
     let p;
     try { p = await photoJson(`/photo-prefetch/${area}`); } catch { return; }
     // 手機不顯示，但上面那次詢問不能省：伺服器靠它補抓清單上還缺的照片
-    if (isPhone() || progressRun !== run || !isCurrent()) return;
+    if (progressRun !== run || !isCurrent()) return;
+    if (isPhone()) {
+      if (!autoSaveOn()) return;
+      await new Promise(r => setTimeout(r, 1500));
+      await savePhotosToPhone(p.photos, () => progressRun === run && isCurrent()).catch(e => console.warn("照片先存到手機沒成功：", e));
+      if (p.ready + p.failed.length >= p.total) return;
+      await new Promise(r => setTimeout(r, 60000));
+      while (document.hidden) await new Promise(r => setTimeout(r, 5000));
+      continue;
+    }
     const s = photoProgressText(p);
     el.hidden = !s;
     if (s) { el.textContent = s.text; el.className = s.warn ? "warn" : ""; }
